@@ -125,8 +125,9 @@ class UpgradeTests(unittest.TestCase):
         a.open_image_ocr().save_folder=self.folder
         self.root.geometry("1100x700")
         self.root.update()
+        actual_width = self.root.winfo_width()
         a.save_preferences()
-        self.assertEqual(preferences.load(self.file)['width'], 1100)
+        self.assertEqual(preferences.load(self.file)['width'], actual_width)
         r = tk.Tk()
         r.attributes("-alpha",0)
         try:
@@ -135,7 +136,7 @@ class UpgradeTests(unittest.TestCase):
             self.assertEqual(b.prefs["fields"],a.prefs["fields"])
             self.assertEqual(b.filename("商店","5.00","","1234567890"),"1234567890-5.00-商店.pdf")
             # A smaller Windows display constrains the restored client area.
-            expected = max(r.minsize()[0], min(1100, r.winfo_screenwidth() - 40))
+            expected = max(r.minsize()[0], min(actual_width, r.winfo_screenwidth() - 40))
             self.assertEqual(r.winfo_width(), expected)
             self.assertFalse(b.prefs["auto"])
             self.assertEqual(Path(b.open_converter().output.get()),self.folder)
