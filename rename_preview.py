@@ -97,10 +97,11 @@ class RenamePreviewDialog:
         self.window.grab_set()
         body = ttk.Frame(self.window, padding=24)
         body.pack(fill=tk.BOTH, expand=True)
-        heading(body, "重命名预览", "核对新旧文件名后执行；格式异常或未识别的文件会跳过。")
+        heading(body, "重命名预览", "仅处理当前分类中的发票，请核对新旧文件名和执行数量。")
         self.ready = sum(entry["action"] == "rename" for entry in plan)
+        duplicates = sum(bool(e.get("duplicate")) for e in plan)
         conflicts = sum(entry["conflict"] for entry in plan)
-        ttk.Label(body, text=f"共 {len(plan)} 项    ·    将修改 {self.ready} 项    ·    自动加序号 {conflicts} 项    ·    跳过 {len(plan) - self.ready} 项",
+        ttk.Label(body, text=f"共 {len(plan)} 项    ·    重复票号 {duplicates} 项    ·    将修改 {self.ready} 项    ·    自动加序号 {conflicts} 项    ·    跳过 {len(plan) - self.ready} 项",
                   style="Badge.TLabel").pack(fill=tk.X, pady=(0, 14))
         footer = ttk.Frame(body)
         footer.pack(side=tk.BOTTOM, fill=tk.X, pady=(14, 0))
@@ -112,7 +113,7 @@ class RenamePreviewDialog:
         self.detail = ttk.Label(body, text="选中一项可查看完整路径与校验说明。", wraplength=840,
                                 style="Muted.TLabel", justify=tk.LEFT)
         self.detail.pack(side=tk.BOTTOM, fill=tk.X, pady=(12, 0))
-        ttk.Label(body, text="日期、号码留空时省略；已填写但格式错误时须先修改。这里只校验格式，不查验发票真伪。",
+        ttk.Label(body, text="日期和号码为选填项，格式异常的记录自动跳过。此处仅校验字段格式。",
                   style="Muted.TLabel", wraplength=840).pack(anchor=tk.W, pady=(0, 10))
         frame = ttk.Frame(body)
         frame.pack(fill=tk.BOTH, expand=True)
@@ -133,7 +134,8 @@ class RenamePreviewDialog:
             self.tree.insert("", tk.END, iid=str(index), values=(Path(entry["source"]).name,
                 Path(entry["target"]).name if entry["target"] else "—",
                 "执行 · 加序号" if entry["conflict"] else ("执行" if entry["action"] == "rename" else "跳过"),
-                entry["reason"]), tags=("ready" if entry["action"] == "rename" else "skipped",))
+                entry["reason"]), tags=("duplicate" if entry.get("duplicate") else "ready" if entry["action"] == "rename" else "skipped",))
+        self.tree.tag_configure("duplicate", foreground="#AE343E", background="#FFF0F1")
         self.tree.tag_configure("ready", foreground="#147D59")
         self.tree.tag_configure("skipped", foreground="#B35313")
         self.tree.bind("<<TreeviewSelect>>", self.show_detail)

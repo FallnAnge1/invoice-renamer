@@ -7,7 +7,7 @@ from tkinter.scrolledtext import ScrolledText
 
 from format_converter import IMAGE_SUFFIXES
 from clipboard_import import ClipboardImport, is_text_input
-from app_paths import desktop_directory
+from preferences import folder
 from ocr_engine import extract_text_from_image
 from batch_ocr import new_record, merge_results, export_separate, result_text, describe_ocr_error
 from ui_theme import style_text, FONT
@@ -22,7 +22,7 @@ class ImageOCRDialog:
         self.current_index = None
         self.busy = False
         self.clipboard_import = ClipboardImport()
-        self.save_folder = desktop_directory()
+        self.save_folder = folder(app.prefs, "text_dir")
         self._loading = False
         self.preview_image = None
         self._preview_source = None
@@ -31,14 +31,14 @@ class ImageOCRDialog:
         self._image_viewer = None
         self.window.bind("<Control-v>", self.paste_shortcut)
         self.window.bind("<Destroy>", self.cleanup_clipboard, add="+")
-        body = ttk.Frame(self.window, padding=(22, 18, 22, 18))
+        body = ttk.Frame(self.window, padding=(24, 18, 24, 18))
         body.pack(fill=tk.BOTH, expand=True)
         header = ttk.Frame(body)
         header.pack(fill=tk.X, pady=(0, 14))
         title = ttk.Frame(header)
         title.pack(side=tk.LEFT)
         ttk.Label(title, text="图片识字", style="PageTitle.TLabel").pack(side=tk.LEFT)
-        ttk.Label(title, text="截图直接粘贴 · 文字默认保存到桌面", style="Muted.TLabel").pack(side=tk.LEFT, padx=(16, 0))
+        ttk.Label(title, text="粘贴截图或导入照片，对照原图校对文字", style="Muted.TLabel").pack(side=tk.LEFT, padx=(16, 0))
         self.export_button = ttk.Menubutton(header, text="批量导出")
         self.export_button.pack(side=tk.RIGHT)
         menu = tk.Menu(self.export_button, tearoff=False)
@@ -52,7 +52,7 @@ class ImageOCRDialog:
         toolbar.pack(fill=tk.X)
         self.choose_button = ttk.Button(toolbar, text="＋ 添加照片", command=self.choose_photo, style="Compact.TButton")
         self.choose_button.pack(side=tk.LEFT)
-        self.paste_button = ttk.Button(toolbar, text="粘贴图片", command=self.paste_clipboard, style="Compact.TButton")
+        self.paste_button = ttk.Button(toolbar, text="粘贴  Ctrl+V", command=self.paste_clipboard, style="Compact.TButton")
         self.paste_button.pack(side=tk.LEFT, padx=(8, 0))
         self.folder_button = ttk.Button(toolbar, text="导入文件夹", command=self.choose_folder, style="Compact.TButton")
         self.folder_button.pack(side=tk.LEFT, padx=(8, 16))
@@ -75,7 +75,7 @@ class ImageOCRDialog:
         status_row = ttk.Frame(footer, style="Card.TFrame")
         status_row.pack(fill=tk.X, pady=(0, 8))
         ttk.Label(status_row, image=app.root.brand_small, style="Card.TLabel").pack(side=tk.LEFT, padx=(0, 8))
-        self.status = ttk.Label(status_row, text="就绪 · 添加照片或文件夹，开始批量识别。",
+        self.status = ttk.Label(status_row, text="可逐张保存文字，也可批量导出为 TXT。",
                                 style="CardSmall.TLabel", wraplength=940)
         self.status.pack(side=tk.LEFT)
         self.progress = ttk.Progressbar(footer, mode="determinate")
@@ -119,7 +119,7 @@ class ImageOCRDialog:
         self.files.bind("<<TreeviewSelect>>", self.select_record)
         self.files.tag_configure("failed", foreground="#B35313")
         self.files.tag_configure("done", foreground="#147D59")
-        self.empty_queue = ttk.Label(self.files, text="还没有照片\n\n添加照片、粘贴截图\n或导入整个文件夹。\n列表中可按 Ctrl+V", style="CardMuted.TLabel",
+        self.empty_queue = ttk.Label(self.files, text="添加照片或粘贴截图", style="CardMuted.TLabel",
                                      anchor=tk.CENTER, justify=tk.CENTER, wraplength=150)
 
         self.preview_panes = ttk.Panedwindow(content, orient=tk.HORIZONTAL)
@@ -131,17 +131,17 @@ class ImageOCRDialog:
         ttk.Label(photo_head, text="原图预览", style="Heading.TLabel").pack(side=tk.LEFT)
         self.zoom_button = ttk.Button(photo_head, text="放大", style="Link.TButton", command=self.open_preview)
         self.zoom_button.pack(side=tk.RIGHT)
-        self.filename = ttk.Label(photo, text="尚未选择照片", style="CardSmall.TLabel", wraplength=240)
+        self.filename = ttk.Label(photo, text="选择左侧照片查看原图", style="CardSmall.TLabel", wraplength=240)
         self.filename.pack(anchor=tk.W, pady=(8, 12))
         self.current_button = ttk.Button(photo, text="重新识别当前照片", command=self.run_current, style="Compact.TButton")
         self.current_button.pack(side=tk.BOTTOM, fill=tk.X, pady=(12, 0))
-        self.photo_note = ttk.Label(photo, text="使用原图识别；拖动分隔线调整预览宽度。", style="CardSmall.TLabel", wraplength=240)
+        self.photo_note = ttk.Label(photo, text="拖动分隔线调整预览宽度", style="CardSmall.TLabel", wraplength=240)
         self.photo_note.pack(side=tk.BOTTOM, anchor=tk.W, pady=(6, 0))
         self.meta_label = ttk.Label(photo, text="JPG / PNG / WebP / BMP / 单帧 TIFF", style="CardSmall.TLabel", wraplength=240)
         self.meta_label.pack(side=tk.BOTTOM, anchor=tk.W, pady=(10, 0))
         self.preview_stage = ttk.Frame(photo, style="Stage.TFrame", height=200)
         self.preview_stage.pack(fill=tk.BOTH, expand=True)
-        self.preview = ttk.Label(self.preview_stage, text="照片预览\n\n选中左侧照片，开始对照校对。", anchor=tk.CENTER,
+        self.preview = ttk.Label(self.preview_stage, text="双击图片可放大", anchor=tk.CENTER,
                                   justify=tk.CENTER, style="Stage.TLabel", wraplength=210)
         self.preview.place(relx=.5, rely=.5, anchor=tk.CENTER)
         self.preview.bind("<Double-1>", self.open_preview)
@@ -152,7 +152,7 @@ class ImageOCRDialog:
         self.preview_panes.add(panel, weight=6)
         result_head = ttk.Frame(panel, style="Card.TFrame")
         result_head.pack(fill=tk.X, pady=(0, 12))
-        ttk.Label(result_head, text="识别文字 · 可编辑校对", style="Heading.TLabel").pack(side=tk.LEFT)
+        ttk.Label(result_head, text="识别结果", style="Heading.TLabel").pack(side=tk.LEFT)
         self.result_badge = ttk.Label(result_head, text="等待照片", style="NeutralBadge.TLabel")
         self.result_badge.pack(side=tk.RIGHT)
         bottom = ttk.Frame(panel, style="Card.TFrame")
@@ -251,6 +251,7 @@ class ImageOCRDialog:
         self.sync_controls()
 
     def sync_controls(self):
+        self.choose_button.config(style="Compact.TButton" if self.records else "Compact.Primary.TButton")
         enabled = not self.busy
         pending = any(record["status"] in ("待识别", "失败", "无文字") and not record["text"].strip() for record in self.records)
         self.recognize_button.config(state=tk.NORMAL if enabled and pending else tk.DISABLED)
@@ -349,6 +350,10 @@ class ImageOCRDialog:
         self.refresh_list()
         if added or skipped:
             self.status.config(text=f"新增 {added} 张照片，跳过 {skipped} 个重复或不支持的文件。已有结果和人工修改已保留。")
+
+        if added and self.app.prefs["auto"]:
+            self.app.auto_queue.extend(("ocr", i) for i in range(len(self.records)-added, len(self.records)))
+            self.app.run_auto()
 
     def load_photo(self, path):
         self.add_photos([path])
@@ -486,8 +491,8 @@ class ImageOCRDialog:
             self._preview_source.close()
             self._preview_source = None
         if self.current_index is None:
-            self.filename.config(text="尚未选择照片")
-            self.preview.config(image="", text="照片预览\n\n选中左侧照片，开始对照校对。")
+            self.filename.config(text="选择左侧照片查看原图")
+            self.preview.config(image="", text="双击图片可放大")
             self.meta_label.config(text="JPG / PNG / WebP / BMP / 单帧 TIFF")
             self.photo_note.config(text="识别使用原图，预览自动适应窗口。")
             self.sync_controls()

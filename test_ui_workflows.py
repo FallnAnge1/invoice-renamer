@@ -1,4 +1,5 @@
 """验证真实 Tk 控件状态与文件流程；无显示环境自动跳过。"""
+import gc
 import tempfile
 import time
 import tkinter as tk
@@ -31,6 +32,8 @@ class DesktopWorkflowTest(unittest.TestCase):
         cls.root.destroy()
 
     def setUp(self):
+        # 在主线程释放上一轮 Tk 控件，避免工作线程触发 Tcl 析构。
+        gc.collect()
         self.temp = tempfile.TemporaryDirectory()
         self.folder = Path(self.temp.name)
         self.app = InvoiceApp(self.root)
@@ -66,7 +69,7 @@ class DesktopWorkflowTest(unittest.TestCase):
         self.assertFalse(self.app._insert_item(str(self.photo)))
         self.app._refresh_table()
         self.assertEqual(str(self.app.preview_button["state"]), "normal")
-        self.assertEqual(self.app.stat_values[0]["text"], "1")
+        self.assertEqual(self.app.filters[None][0]["text"], "全部   1")
 
     def test_manual_correction_makes_failed_item_renameable(self):
         self.app._insert_item(str(self.pdf))
@@ -226,6 +229,40 @@ class DesktopWorkflowTest(unittest.TestCase):
         recognize.assert_not_called()
         self.assertEqual(self.app.items[0]["buyer"], "已校对公司")
 
+    def test_filtered_preview_targets_original_index(self):
+        other = self.folder / "其他.pdf"
+        other.touch()
+        for path in (self.pdf, other):
+            self.app._insert_item(str(path))
+        self.app.items[1].update(status="成功", buyer="示例公司", amount="28.50")
+        self.app._filter("成功")
+        self.assertEqual(self.app.tree.get_children(), ("1",))
+        with patch("invoice_app.RenamePreviewDialog") as dialog:
+            self.app.start_rename()
+        plan = dialog.call_args.args[1]
+        self.assertEqual([e["index"] for e in plan], [1])
+        with patch("invoice_app.messagebox.showinfo"):
+            self.app._start_worker(lambda: self.app._run_rename(plan))
+            self.wait_for_worker()
+        self.assertTrue(self.pdf.exists())
+        self.assertTrue(Path(plan[0]["target"]).exists())
+        self.assertEqual(self.app.tree.get_children(), ())
+
+    def test_new_batch_keeps_partial_manual_edits(self):
+        other = self.folder / "新增.pdf"
+        other.touch()
+        for path in (self.pdf, other):
+            self.app._insert_item(str(path))
+        self.app._apply_edit(0, "buyer", "手工补录")
+        with patch.object(self.app, "_recognize_one") as recognize:
+            self.app._run_preview()
+            recognize.assert_called_once_with(self.app.items[1])
+        self.assertEqual(self.app.items[0]["buyer"], "手工补录")
+        self.app._filter("失败")
+        with patch("invoice_app.messagebox.askyesno", return_value=False):
+            self.app.start_preview()
+        self.assertFalse(self.app.processing)
+
     def test_converter_mode_preserves_compatible_files(self):
         dialog = ConverterDialog(self.app)
         dialog.paths = [str(self.photo)]
@@ -237,6 +274,13 @@ class DesktopWorkflowTest(unittest.TestCase):
         self.assertEqual(dialog.paths, [])
         self.assertTrue(self.photo.exists())
         self.assertEqual(str(dialog.start["state"]), "disabled")
+        dialog.add_paths([str(self.pdf)])
+        dialog.mode.set("多图合并为 PDF")
+        dialog.change_mode()
+        self.assertEqual(dialog.paths, [str(self.photo)])
+        dialog.mode.set("合并 PDF")
+        dialog.change_mode()
+        self.assertEqual(dialog.paths, [str(self.pdf)])
 
     def test_converter_default_output_and_real_conversion_import(self):
         dialog = ConverterDialog(self.app)

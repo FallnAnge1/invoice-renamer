@@ -6,11 +6,11 @@ import tkinter as tk
 from tkinter import ttk
 from pathlib import Path
 
-BG = "#F2F5FA"
+BG = "#F3F6FB"
 WHITE = "#FFFFFF"
 INK = "#18263D"
 MUTED = "#62738B"
-BLUE = "#245BE8"
+BLUE = "#235FDE"
 LINE = "#DDE5F0"
 FONT = "Microsoft YaHei UI"
 
@@ -42,7 +42,7 @@ def apply_theme(root):
     style.configure("NeutralBadge.TLabel", font=(FONT, 9), foreground=MUTED, background="#EEF2F7", padding=(8, 4))
     style.configure("Stat.TLabel", font=(FONT, 23, "bold"), background=WHITE, foreground=BLUE)
     style.configure("Badge.TLabel", foreground=BLUE, background="#E7EEFF", padding=(12, 7))
-    style.configure("TButton", background=WHITE, foreground=INK, padding=(13, 9),
+    style.configure("TButton", relief="flat", lightcolor=WHITE, darkcolor=WHITE, background=WHITE, foreground=INK, padding=(13, 8),
                     borderwidth=1, bordercolor=LINE, focusthickness=2, focuscolor="#B4C7FC")
     style.map("TButton", background=[("disabled", "#F1F4F8"), ("active", "#EAF0FF")],
               foreground=[("disabled", "#98A5B7")])
@@ -50,19 +50,44 @@ def apply_theme(root):
                     borderwidth=1, bordercolor=LINE, relief="flat")
     style.map("TMenubutton", background=[("disabled", "#F1F4F8"), ("active", "#EAF0FF")],
               foreground=[("disabled", "#98A5B7")])
-    style.configure("Primary.TButton", background=BLUE, foreground=WHITE, bordercolor=BLUE)
+    style.configure("Primary.TButton", lightcolor=BLUE, darkcolor=BLUE, background=BLUE, foreground=WHITE, bordercolor=BLUE)
     style.configure("Compact.TButton", padding=(8, 8), width=0)
     style.configure("Compact.Primary.TButton", padding=(8, 8), width=0)
     style.map("Primary.TButton", background=[("disabled", "#C8D4ED"), ("active", "#194BCC")],
               foreground=[("disabled", "#FFFFFF"), ("!disabled", WHITE)])
+    navy = "#142846"
+    style.configure("Nav.TFrame", background=navy)
+    style.configure("Brand.TLabel", background=navy, foreground=WHITE, font=(FONT, 15, "bold"))
+    style.configure("Local.TLabel", background=navy, foreground="#B9CEE9", font=(FONT, 9))
+    for name, bg, fg, hover in (
+        ("Nav", navy, "#D1DDF0", "#243D61"),
+        ("Selected", "#305380", WHITE, "#39618F"),
+        ("Filter", WHITE, MUTED, "#F1F5FB"),
+        ("Active", "#E4EDFF", "#194FBF", "#D8E6FF"),
+    ):
+        key = name + ".TButton"
+        nav = name in ("Nav", "Selected")
+        style.configure(key, background=bg, foreground=fg, borderwidth=0, relief="flat",
+                        width=0, padding=(18, 10) if nav else (11, 6),
+                        font=(FONT, 11 if nav else 10, "bold" if name in ("Selected", "Active") else "normal"))
+        style.map(key, background=[("active", hover), ("!active", bg)],
+                  foreground=[("disabled", "#91A4BE"), ("!disabled", fg)])
+    style.configure("Field.TButton", anchor="w", width=1, padding=(7, 5), background="#EFF5FF",
+                    borderwidth=0, foreground="#2353A0", font=(FONT, 10))
+    style.map("Field.TButton", background=[("active", "#DCEAFF")])
+    style.configure("Error.Field.TButton", background="#FFF2E5", foreground="#A24A0A")
+    style.configure("Card.TCheckbutton", background=WHITE, foreground=MUTED)
+    style.map("Card.TCheckbutton", background=[("active", WHITE)])
+    style.configure("Alert.TButton", background="#FFF0F1", foreground="#AE343E", width=0, padding=(11,6), borderwidth=0)
+    style.map("Alert.TButton", background=[("active", "#FFE1E5")], foreground=[("active", "#9A2430")])
     style.configure("TEntry", fieldbackground=WHITE, bordercolor=LINE, padding=7)
     style.configure("TCombobox", fieldbackground=WHITE, background=WHITE, padding=7, bordercolor=LINE)
     style.map("TCombobox", fieldbackground=[("readonly", WHITE)])
     style.configure("TCheckbutton", padding=(0, 5))
     style.configure("Treeview", background=WHITE, fieldbackground=WHITE, foreground=INK,
-                    rowheight=40, borderwidth=0, font=(FONT, 10))
-    style.configure("Treeview.Heading", background="#EAF0F8", foreground=MUTED,
-                    font=(FONT, 10, "bold"), padding=(10, 12), relief="flat")
+                    rowheight=40, relief="flat", bordercolor=WHITE, lightcolor=WHITE, darkcolor=WHITE, borderwidth=0, font=(FONT, 10))
+    style.configure("Treeview.Heading", background="#EAF0FA", foreground=MUTED,
+                    font=(FONT, 10, "bold"), padding=(8, 10), relief="flat")
     style.map("Treeview", background=[("selected", "#DCE7FF")], foreground=[("selected", "#153FAD")])
     style.configure("Queue.Treeview", rowheight=38, borderwidth=0, relief="flat", bordercolor=WHITE,
                     lightcolor=WHITE, darkcolor=WHITE)
@@ -73,6 +98,10 @@ def apply_theme(root):
     style.configure("TProgressbar", background=BLUE, troughcolor="#E4EBF5", borderwidth=0, thickness=6)
     style.configure("Horizontal.TProgressbar", background=BLUE, troughcolor="#E4EBF5",
                     bordercolor="#E4EBF5", lightcolor=BLUE, darkcolor=BLUE, borderwidth=0, thickness=6)
+    style.layout("Horizontal.TProgressbar", [
+        ("Horizontal.Progressbar.trough", {"sticky": "nswe", "children": [
+            ("Horizontal.Progressbar.pbar", {"side": "left", "sticky": "ns"})]})])
+    style.configure("Horizontal.TProgressbar", thickness=4, arrowsize=4, borderwidth=0)
     style.configure("TSeparator", background=LINE)
     style.configure("TScrollbar", background="#D2DCEB", troughcolor=BG, borderwidth=0,
                     arrowcolor=MUTED)

@@ -1,3 +1,4 @@
+import gc
 import tempfile
 import time
 from pathlib import Path
@@ -13,6 +14,8 @@ from app_paths import desktop_directory
 
 class SingleWindowWorkflowTest(unittest.TestCase):
     def setUp(self):
+        # 在主线程释放上一轮 Tk 控件，避免工作线程触发 Tcl 析构。
+        gc.collect()
         self.root = tk.Tk()
         self.root.withdraw()
         self.app = InvoiceApp(self.root)
@@ -155,7 +158,7 @@ class SingleWindowWorkflowTest(unittest.TestCase):
     def test_compact_and_default_layout_keep_primary_controls_inside_main_window(self):
         self.root.attributes("-alpha", 0.0)
         self.root.deiconify()
-        for size in ("1100x740", "1280x820"):
+        for size in ("1020x650", "1100x740", "1280x820"):
             self.root.geometry(size)
             for key in ("invoice", "converter", "ocr"):
                 page = self.app.show_page(key)

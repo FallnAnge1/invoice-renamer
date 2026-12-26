@@ -50,6 +50,40 @@ def run_smoke_test(output_folder):
         root = tk.Tk()
         root.withdraw()
         app = InvoiceApp(root)
+        assert app.dnd_ready
+        report["checks"].append("native_dnd_ready")
+        root.attributes("-alpha", 0.0)
+        root.deiconify()
+        root.update()
+        app.prefs["auto"] = True
+        if sys.platform == "win32":
+            target = str(app.tree)
+            data = (str(outputs[0]),)
+            call = root.tk.call
+            call("::tkdnd::olednd::HandleDragEnter", target, ("CF_HDROP",), ("copy",), (), 100, 200, (15,), data)
+            assert call("::tkdnd::olednd::HandleDragOver", target, (), 100, 200) == "copy"
+            assert call("::tkdnd::olednd::HandleDrop", target, (), 100, 200, "CF_HDROP", data) == "copy"
+        else:
+            from types import SimpleNamespace
+            assert app.drop_files(SimpleNamespace(data=root.tk.call("list", outputs[0]))) == "copy"
+        deadline = time.monotonic()+90
+        while app.processing and time.monotonic()<deadline:
+            root.update()
+            time.sleep(.02)
+        assert len(app.items)==1 and app.items[0]["status"] != "待处理"
+        root.update()
+        if app.pdf_panel.job:
+            app.pdf_panel.canvas.after_cancel(app.pdf_panel.job)
+        app.pdf_panel.render()
+        assert app.pdf_panel.pages==2 and app.pdf_panel.image
+        app.pdf_panel.turn(1)
+        root.update()
+        assert app.pdf_panel.page==1
+        app.prefs["auto"] = False
+        app.items.clear()
+        app._refresh_table()
+        root.withdraw()
+        report["checks"].append("drop_callback_auto_scan_two_page_pdf_preview")
         from app_version import VERSION
         from app_paths import desktop_directory
         report["version"] = VERSION

@@ -33,7 +33,7 @@ VSVersionInfo(
     --add-data "assets;assets" `
     --add-data "THIRD_PARTY_NOTICES.md;." `
     --add-data "使用说明.txt;." `
-    --collect-all pypdfium2 `
+    --collect-all tkinterdnd2 --collect-all pypdfium2 `
     invoice_app.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed: $LASTEXITCODE" }
 

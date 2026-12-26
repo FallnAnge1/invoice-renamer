@@ -1,5 +1,7 @@
 """主窗口内的格式转换页面，复用主界面的工作线程与消息队列。"""
 from pathlib import Path
+from preferences import folder as saved_folder
+from mode_tiles import ModeTiles
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
@@ -14,6 +16,8 @@ class ConverterDialog:
     def __init__(self, app):
         self.app = app
         self.paths = []
+        self.other_paths = []
+        self.image_mode = True
         self.outputs = []
         self.last_folder = None
         self.busy = False
@@ -21,21 +25,17 @@ class ConverterDialog:
         self.window = ttk.Frame(app.workspace)
         self.window.bind("<Control-v>", self.paste_shortcut)
         self.window.bind("<Destroy>", self.cleanup_clipboard, add="+")
-        body = ttk.Frame(self.window, padding=(22, 12))
+        body = ttk.Frame(self.window, padding=(24, 18))
         body.pack(fill=tk.BOTH, expand=True)
         page_heading = ttk.Frame(body)
         page_heading.pack(fill=tk.X, pady=(0, 12))
         ttk.Label(page_heading, text="格式转换", style="PageTitle.TLabel").pack(side=tk.LEFT)
-        ttk.Label(page_heading, text="独立转换 · 默认保存到桌面 · 原文件保留", style="Muted.TLabel").pack(side=tk.LEFT, padx=18)
-        mode_row = ttk.Frame(body)
-        mode_row.pack(fill=tk.X, pady=(0, 6))
-        ttk.Label(mode_row, text="转换方式", font=(FONT, 11, "bold")).pack(side=tk.LEFT, padx=(0, 12))
+        ttk.Label(page_heading, text="选择转换方式，再拖入文件或文件夹", style="Muted.TLabel").pack(side=tk.LEFT, padx=18)
         self.mode = tk.StringVar(value=next(iter(MODES)))
-        self.mode_box = ttk.Combobox(mode_row, textvariable=self.mode, values=list(MODES), state="readonly")
-        self.mode_box.pack(side=tk.LEFT, fill=tk.X, expand=True)
-        self.mode_box.bind("<<ComboboxSelected>>", self.change_mode)
-        self.mode_hint = ttk.Label(body, style="Muted.TLabel", wraplength=680)
-        self.mode_hint.pack(anchor=tk.W, pady=(0, 8))
+        self.mode_box = ModeTiles(body, MODES, self.mode, self.change_mode)
+        self.mode_box.pack(fill=tk.X)
+        self.mode_hint = ttk.Label(body, style="Small.TLabel")
+        self.mode_hint.pack(anchor="w", pady=(0, 5))
 
         # 固定底部操作区先布局，让窄窗口也能看到转换结果和按钮。
         footer = ttk.Frame(body)
@@ -54,13 +54,13 @@ class ConverterDialog:
         self.start.pack(side=tk.RIGHT)
         self.progress_label = ttk.Label(action, text="等待添加文件", style="Muted.TLabel")
         self.progress_label.pack(side=tk.RIGHT, padx=14)
-        ttk.Label(action, image=app.root.brand_small).pack(side=tk.RIGHT)
+
         settings = ttk.Frame(body)
         settings.pack(side=tk.BOTTOM, fill=tk.X, pady=(8, 0))
         output = ttk.Frame(settings)
         output.pack(fill=tk.X, pady=(0, 4))
         ttk.Label(output, text="保存到", font=(FONT, 11, "bold")).pack(side=tk.LEFT, padx=(0, 12))
-        self.output = tk.StringVar(value=str(desktop_directory()))
+        self.output = tk.StringVar(value=str(saved_folder(app.prefs, "output")))
         self.output_entry = ttk.Entry(output, textvariable=self.output)
         self.output_entry.pack(side=tk.LEFT, fill=tk.X, expand=True)
         choose = ttk.Button(output, text="更改位置", command=self.choose_output)
@@ -71,11 +71,11 @@ class ConverterDialog:
 
         row = ttk.Frame(body)
         row.pack(fill=tk.X, pady=(0, 8))
-        self.count_label = ttk.Label(row, text="02  添加文件  ·  0 个", font=(FONT, 11, "bold"))
+        self.count_label = ttk.Label(row, text="文件列表  ·  0 个", font=(FONT, 11, "bold"))
         self.count_label.pack(side=tk.LEFT)
         self.add_button = ttk.Button(row, text="添加文件", command=self.add_files)
         self.add_button.pack(side=tk.RIGHT)
-        self.paste_button = ttk.Button(row, text="从剪贴板粘贴", command=self.paste_clipboard)
+        self.paste_button = ttk.Button(row, text="粘贴  Ctrl+V", command=self.paste_clipboard)
         self.paste_button.pack(side=tk.RIGHT, padx=8)
         list_frame = ttk.Frame(body)
         list_frame.pack(fill=tk.BOTH, expand=True)
@@ -83,25 +83,27 @@ class ConverterDialog:
                                font=(FONT, 10), relief="flat", borderwidth=0, highlightthickness=1,
                                highlightbackground=LINE, selectbackground="#DCE7FF", selectforeground=INK,
                                activestyle="none")
-        scroll = ttk.Scrollbar(list_frame, command=self.files.yview)
+        scroll = ttk.Scrollbar(list_frame, command=self.files.yview, style="Slim.Vertical.TScrollbar")
         self.files.config(yscrollcommand=scroll.set)
         self.files.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        self.empty_list = ttk.Label(self.files, text="拖入文件或文件夹，也可按 Ctrl+V 粘贴", style="CardMuted.TLabel")
+        self.empty_list.bind("<Button-1>", lambda _: self.files.focus_set())
+        self.files.bind("<Delete>", lambda _: self.remove())
         self.files.bind("<<ListboxSelect>>", lambda _event: self.update_controls())
-        manage = ttk.Frame(body)
-        manage.pack(fill=tk.X, pady=(6, 0))
+        manage = ttk.Frame(row)
+        manage.pack(side=tk.LEFT, padx=20)
         self.remove_button = ttk.Button(manage, text="移除所选", command=self.remove)
         self.remove_button.pack(side=tk.LEFT)
         self.up_button = ttk.Button(manage, text="上移", command=lambda: self.move(-1))
         self.up_button.pack(side=tk.LEFT, padx=8)
         self.down_button = ttk.Button(manage, text="下移", command=lambda: self.move(1))
         self.down_button.pack(side=tk.LEFT)
-        ttk.Label(manage, text="合并按列表从上到下的顺序", style="Muted.TLabel").pack(side=tk.RIGHT)
-        manage.pack_configure(before=list_frame)
+
         self.controls = [self.add_button, self.paste_button, self.remove_button, self.up_button, self.down_button,
                          self.output_entry, choose, self.import_check, self.start]
         self.output.trace_add("write", lambda *_args: self.update_controls())
-        self.show_result("添加文件或粘贴截图即可转换（列表中按 Ctrl+V）。同名结果自动加序号。")
+        self.show_result("转换后保留原文件，同名文件自动添加序号。")
         self.update_hint()
         self.update_controls()
         self._bind_page_shortcuts(self.window)
@@ -124,9 +126,20 @@ class ConverterDialog:
             "split_pdf": "PDF 按页拆分，每页生成一份独立 PDF。",
         }.get(mode, "支持 JPG、PNG、WebP、BMP、单帧 TIFF 输入；透明图转 JPG/BMP 使用白底。")
         self.mode_hint.config(text=text)
+        self.add_button.config(text="＋ 添加图片" if mode.startswith("image") else "＋ 添加 PDF")
+        if mode not in ("image_pdf", "images_pdf", "merge_pdf", "split_pdf"):
+            self.import_pdf.set(False)
+            self.import_check.pack_forget()
+        else:
+            self.import_check.pack(anchor=tk.W)
 
     def update_controls(self):
+        if self.paths:
+            self.empty_list.place_forget()
+        else:
+            self.empty_list.place(relx=.5, rely=.5, anchor=tk.CENTER)
         enabled = not self.busy
+        self.add_button.config(style="TButton" if self.paths else "Primary.TButton")
         self.start.config(state=tk.NORMAL if enabled and self.paths and self.output.get().strip() else tk.DISABLED)
         selection = self.files.curselection()
         self.remove_button.config(state=tk.NORMAL if enabled and selection else tk.DISABLED)
@@ -154,20 +167,20 @@ class ConverterDialog:
         if self.busy:
             return
         images = MODES[self.mode.get()].startswith("image")
-        allowed = IMAGE_SUFFIXES if images else {".pdf"}
-        old_count = len(self.paths)
-        self.paths = [path for path in self.paths if Path(path).suffix.lower() in allowed]
-        removed = old_count - len(self.paths)
+        if images != self.image_mode:
+            self.paths, self.other_paths = self.other_paths, self.paths
+            self.image_mode = images
         self.refresh()
         self.update_hint()
-        if removed:
-            self.show_result(f"已切换转换方式；移除 {removed} 个不适用的列表项，原文件保留。")
+        self.progress.config(value=0)
+        self.progress_label.config(text=f"当前列表 {len(self.paths)} 份")
+        self.show_result("图片和 PDF 分开保留，切换转换方式即可找回对应列表。")
 
     def refresh(self):
         self.files.delete(0, tk.END)
         for index, path in enumerate(self.paths, 1):
             self.files.insert(tk.END, f"  {index:02d}   {Path(path).name}   ·   {Path(path).parent.name}")
-        self.count_label.config(text=f"02  添加文件  ·  {len(self.paths)} 个")
+        self.count_label.config(text=f"文件列表  ·  {len(self.paths)} 个")
         self.update_controls()
 
     def add_files(self):
@@ -194,7 +207,7 @@ class ConverterDialog:
             self.output.set(str(desktop_directory()))
         self.refresh()
         if paths:
-            self.progress_label.config(text=f"已添加 {added} 个文件")
+            self.progress_label.config(text=f"新增 {added} 份，跳过 {len(paths)-added} 份")
 
     def paste_shortcut(self, event):
         if not is_text_input(event.widget):
@@ -261,7 +274,7 @@ class ConverterDialog:
         self.busy = True
         for control in self.controls:
             control.config(state=tk.DISABLED)
-        self.mode_box.config(state=tk.DISABLED)
+        self.mode_box.lock(True)
         self.progress.config(value=0, maximum=len(paths))
         self.open_button.config(state=tk.DISABLED)
         self.progress_label.config(text="正在转换…")
@@ -288,7 +301,7 @@ class ConverterDialog:
         self.last_folder = folder
         for control in self.controls:
             control.config(state=tk.NORMAL)
-        self.mode_box.config(state="readonly")
+        self.mode_box.lock(False)
         if import_pdf:
             for path in outputs:
                 if Path(path).suffix.lower() == ".pdf":
@@ -298,4 +311,5 @@ class ConverterDialog:
                          + ("失败详情：\n" + "\n".join(failures) if failures else "转换完成，原文件已保留。"))
         self.progress_label.config(text=f"完成 {len(outputs)} 个 · 失败 {len(failures)} 项")
         self.update_controls()
-        self.app._set_status(f"格式转换完成：生成 {len(outputs)} 个文件，失败 {len(failures)} 项")
+        if import_pdf and outputs:
+            self.app._set_status("已从格式转换导入 PDF，可开始识别。")

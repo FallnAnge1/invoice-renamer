@@ -1,3 +1,4 @@
+import gc
 import tempfile
 import time
 import tkinter as tk
@@ -51,6 +52,8 @@ class BatchOCRWorkflowTest(unittest.TestCase):
         cls.root.destroy()
 
     def setUp(self):
+        # 在主线程释放上一轮 Tk 控件，避免工作线程触发 Tcl 析构。
+        gc.collect()
         self.temp = tempfile.TemporaryDirectory()
         self.folder = Path(self.temp.name)
         self.app = InvoiceApp(self.root)
